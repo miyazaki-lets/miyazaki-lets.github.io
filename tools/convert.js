@@ -15,6 +15,11 @@ const photos = new Set();
 h = h.replace(/"\/_blob\/([\w-]+)"/g, (_, id) => { photos.add(id); return `"photos/${id}.jpg"`; });
 rep('/^\\/_blob\\/[\\w-]{8,80}$|', '/^photos\\/[\\w-]{8,80}\\.jpg$|');
 
+// 編集用の番号は公開ページに載せない。メールアドレスが入っていたら止める
+h = h.replace(/TRIG='trig_\w+'/, "TRIG=''");
+const mail = h.match(/[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}/i);
+if (mail) throw new Error('メールアドレスらしい文字が入っているため、中止しました');
+
 // 検索やLINEでの紹介に使われる説明
 h = h.replace(/<meta name="claude:search"[^>]*>/, () =>
   `<meta name="description" content="${esc(data.site.lead)}">
