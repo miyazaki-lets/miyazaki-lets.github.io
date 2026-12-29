@@ -40,6 +40,11 @@ for (const id of videos) if (has(id + '.raw')) {
   }
   fs.rmSync(at(id + '.raw'));
 }
+// ページで使わなくなった写真と動画は、置き場からも消す（元のファイルは編集用ページに残る）
+if (fs.existsSync(at(''))) for (const f of fs.readdirSync(at(''))) {
+  const m = /^([\w-]+)\.(jpg|mp4)$/.exec(f);
+  if (m && !(m[2] === 'jpg' ? photos : videos).has(m[1])) { fs.rmSync(at(f)); console.log('使わなくなったので消しました:', f); }
+}
 const lost = [...photos].filter(id => !has(id + '.jpg')).map(id => id + '.jpg').concat([...videos].filter(id => !has(id + '.mp4')).map(id => id + '.raw'));
 console.log('写真', photos.size, '枚・動画', videos.size, '本 / 足りないファイル:', lost.join(' ') || 'なし');
 if (lost.length) {
