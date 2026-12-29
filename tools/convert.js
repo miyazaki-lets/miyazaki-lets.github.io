@@ -1,5 +1,5 @@
 // Claudeのページ(index.html)を、このサイト用に変換する
-// 使い方: node tools/convert.js <元のindex.html> 。写真は photos/<ID>.jpg として置く
+// 使い方: node tools/convert.js <元のindex.html> 。写真は photos/<ID>.jpg 、動画は photos/<ID>.raw として置く
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 let h = fs.readFileSync(process.argv[2], 'utf8');
@@ -11,7 +11,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';')
 const url = 'https://miyazaki-lets.github.io/';
 
 // 写真の場所を置き換える
-const photos = new Set();
+// 動画の元ファイルは photos/<ID>.raw として置く。ここで、どのスマホでも見られるMP4（音なし）に作り直す
+const photos = new Set(), videos = new Set();
+h = h.replace(/"vid":"\/_blob\/([\w-]+)"/g, (_, id) => { videos.add(id); return `"vid":"photos/${id}.mp4"`; });
 h = h.replace(/"\/_blob\/([\w-]+)"/g, (_, id) => { photos.add(id); return `"photos/${id}.jpg"`; });
 rep('/^\\/_blob\\/[\\w-]{8,80}$|', '/^photos\\/[\\w-]{8,80}\\.jpg$|');
 
@@ -30,6 +32,17 @@ h = h.replace(/<meta name="claude:search"[^>]*>/, () =>
 <meta property="og:image" content="${url}ogp.png">` : ''));
 
 fs.writeFileSync(path.join(root, 'index.html'), h);
-const missing = [...photos].filter(id => !fs.existsSync(path.join(root, 'photos', id + '.jpg')));
-console.log('写真', photos.size, '枚 / 足りない写真:', missing.join(' ') || 'なし');
-if (missing.length) process.exitCode = 1;
+const at = f => path.join(root, 'photos', f), has = f => fs.existsSync(at(f));
+for (const id of videos) if (has(id + '.raw')) {
+  if (!has(id + '.mp4')) {
+    const r = require('child_process').spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', at(id + '.raw'), '-an', '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '25', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', at(id + '.mp4')], { stdio: 'inherit' });
+    if (r.status !== 0) { fs.rmSync(at(id + '.mp4'), { force: true }); throw new Error('動画をMP4に作り直せませんでした: ' + id + '（ffmpegが必要です）'); }
+  }
+  fs.rmSync(at(id + '.raw'));
+}
+const lost = [...photos].filter(id => !has(id + '.jpg')).map(id => id + '.jpg').concat([...videos].filter(id => !has(id + '.mp4')).map(id => id + '.raw'));
+console.log('写真', photos.size, '枚・動画', videos.size, '本 / 足りないファイル:', lost.join(' ') || 'なし');
+if (lost.length) {
+  console.log('編集用ページのアセットを同じ番号で取り出し、写真は photos/<番号>.jpg 、動画は photos/<番号>.raw に置いて、もう一度実行する（動画はMP4に作り直され、.raw は消える）');
+  process.exitCode = 1;
+}
